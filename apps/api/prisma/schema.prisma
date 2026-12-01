@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PAYMENT_FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  CREATED
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum OtpPurpose {
+  LOGIN
+  VERIFY_EMAIL
+  VERIFY_MOBILE
+  RESET_PASSWORD
+}
+
+model User {
+  id              String   @id @default(cuid())
+  fullName        String
+  email           String   @unique
+  mobile          String   @unique
+  passwordHash    String
+  role            UserRole @default(USER)
+  emailVerified   Boolean  @default(false)
+  mobileVerified  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  refreshTokens   RefreshToken[]
+  bookings        Booking[]
+  otpRecords      OtpVerification[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model OtpVerification {
+  id          String     @id @default(cuid())
+  destination String
+  codeHash    String
+  purpose     OtpPurpose
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int        @default(0)
+  userId      String?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  @@index([destination, purpose, createdAt])
+}
+
+model Station {
+  id           String @id @default(cuid())
+  code         String @unique
+  name         String
+  city         String
+  state        String
+  sourceRoutes TrainRoute[] @relation("RouteFrom")
+  destRoutes   TrainRoute[] @relation("RouteTo")
+  stops        RouteStop[]
+}
+
+model Train {
+  id          String @id @default(cuid())
+  number      String @unique
+  name        String
+  active      Boolean @default(true)
+  runsOn      String[] // MON,TUE,WED,THU,FRI,SAT,SUN
+  route       TrainRoute?
+  classes     TrainClass[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TrainRoute {
+  id             String @id @default(cuid())
+  trainId        String @unique
+  sourceId       String
+  destinationId  String
+  distanceKm     Int
+  train          Train @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  source         Station @relation("RouteFrom", fields: [sourceId], references: [id])
+  destination    Station @relation("RouteTo", fields: [destinationId], references: [id])
+  stops          RouteStop[]
+}
+
+model RouteStop {
+  id             String @id @default(cuid())
+  routeId        String
+  stationId      String
+  sequence       Int
+  arrival        String?
+  departure      String?
+  haltMinutes    Int @default(0)
+  route          TrainRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  station        Station @relation(fields: [stationId], references: [id])
+  @@unique([routeId, sequence])
+  @@index([stationId])
+}
+
+model TrainClass {
+  id          String @id @default(cuid())
+  trainId     String
+  code        String
+  name        String
+  farePaise   Int
+  capacity    Int
+  train       Train @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  inventory   SeatInventory[]
+  @@unique([trainId, code])
+}
+
+model SeatInventory {
+  id             String @id @default(cuid())
+  trainClassId   String
+  journeyDate    DateTime
+  totalSeats     Int
+  bookedSeats    Int @default(0)
+  reservedSeats  Int @default(0)
+  trainClass     TrainClass @relation(fields: [trainClassId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+  @@unique([trainClassId, journeyDate])
+}
+
+model Booking {
+  id              String @id @default(cuid())
+  pnr             String @unique
+  userId          String
+  inventoryId     String
+  passengerCount  Int
+  totalPaise      Int
+  status          BookingStatus @default(PENDING_PAYMENT)
+  reservationEnds DateTime
+  stripePaymentId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User @relation(fields: [userId], references: [id])
+  inventory       SeatInventory @relation(fields: [inventoryId], references: [id])
+  passengers      Passenger[]
+  payment         Payment?
+  @@index([userId, createdAt])
+  @@index([status, reservationEnds])
+}
+
+model Passenger {
+  id          String @id @default(cuid())
+  bookingId   String
+  fullName    String
+  age         Int
+  gender      String
+  seatNumber  String?
+  booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id                    String @id @default(cuid())
+  bookingId             String @unique
+  stripePaymentIntentId String? @unique
+  amountPaise           Int
+  currency              String @default("inr")
+  status                PaymentStatus @default(CREATED)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  booking               Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model TrainStatusCache {
+  id             String @id @default(cuid())
+  trainNumber    String
+  journeyDate    DateTime
+  statusJson     Json
+  source          String
+  fetchedAt       DateTime @default(now())
+  @@unique([trainNumber, journeyDate])
+}

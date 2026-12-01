@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: railway-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: railway
+      POSTGRES_PASSWORD: railway_dev_password
+      POSTGRES_DB: railway_booking
+    ports:
+      - "5432:5432"
+    volumes:
+      - railway_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U railway -d railway_booking"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    container_name: railway-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - railway_redisdata:/data
+
+volumes:
+  railway_pgdata:
+  railway_redisdata:

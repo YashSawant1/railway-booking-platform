@@ -1,0 +1,17 @@
+{
+  "name": "railway-booking-platform",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @railway/api\" \"npm run dev -w @railway/web\"",
+    "build": "npm run build -w @railway/api && npm run build -w @railway/web",
+    "db:generate": "npm run db:generate -w @railway/api",
+    "db:migrate": "npm run db:migrate -w @railway/api",
+    "db:seed": "npm run db:seed -w @railway/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
